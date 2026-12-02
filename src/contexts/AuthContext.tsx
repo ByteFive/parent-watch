@@ -51,17 +51,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (formData: LoginFormData) => {
-    try {
-      const { data } = await api.post<{ user: User }>("/auth/login", {
-        cpf: formData.cpf.replace(/\D/g, ""),
-        password: formData.password,
-      });
-      setUser(data.user);
-      return data.user;
-    } catch (error) {
-      throw new Error(getApiErrorMessage(error, "Não foi possível realizar o login."), { cause: error });
+  try {
+    await api.post("/auth/login", {
+      cpf: formData.cpf.replace(/\D/g, ""),
+      password: formData.password,
+    });
+
+    const authenticatedUser = await checkAuth();
+
+    if (!authenticatedUser) {
+      throw new Error("Não foi possível estabelecer a sessão.");
     }
-  }, []);
+
+    return authenticatedUser;
+  } catch (error) {
+    throw new Error(
+      getApiErrorMessage(error, "Não foi possível realizar o login."),
+      { cause: error }
+    );
+  }
+}, [checkAuth]);
 
   const register = useCallback(async (formData: RegisterFormData) => {
     try {

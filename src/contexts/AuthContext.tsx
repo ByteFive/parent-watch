@@ -7,9 +7,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
+
 import api, { getApiErrorMessage } from "../services/api";
 import { disconnectLocationSocket } from "../services/socket";
-import type { LoginFormData, RegisterFormData } from "../lib/validations/authSchema";
+
+import type {
+  LoginFormData,
+  RegisterFormData,
+} from "../lib/validations/authSchema";
+
 import { toRegisterPayload } from "../lib/validations/authSchema";
 import axios from "axios";
 
@@ -46,7 +52,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
     try {
       const { data } = await api.get<{ user: User }>("/auth/me");
+
       setUser(data.user);
+
       return data.user;
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
@@ -121,11 +129,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkAuth,
   }), [user, loading, authError, login, register, logout, checkAuth]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth deve ser utilizado dentro de AuthProvider.");
+
+  if (!context) {
+    throw new Error(
+      "useAuth deve ser utilizado dentro de AuthProvider."
+    );
+  }
+
   return context;
 }

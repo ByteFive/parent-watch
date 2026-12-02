@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Compass, MapPin, Plus, RefreshCw, UserRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getChildren, type ChildSummary } from "../services/family";
@@ -13,7 +13,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function loadChildren() {
+  const loadChildren = useCallback(async () => {
     setError("");
     try {
       const items = await getChildren();
@@ -24,23 +24,38 @@ export default function Home() {
       }));
       const nextLocations: Record<string, LocationSnapshot> = {};
       snapshots.forEach(([id, snapshot]) => { if (snapshot) nextLocations[id] = snapshot; });
-      setLocations(nextLocations);
+      setLocations((previous) => {
+        const merged = { ...previous };
+        for (const [id, incoming] of Object.entries(nextLocations)) {
+          const existing = previous[id];
+          const existingAt = existing?.current ? new Date(existing.current.at).getTime() : -1;
+          const incomingAt = incoming.current ? new Date(incoming.current.at).getTime() : -1;
+          merged[id] = existing
+            ? {
+                ...incoming,
+                current: existingAt > incomingAt ? existing.current : incoming.current,
+                online: existing.online,
+              }
+            : incoming;
+        }
+        return merged;
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível carregar os dependentes.");
     } finally { setLoading(false); }
-  }
+  }, []);
 
   // Carrega os dependentes ao abrir o painel.
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void loadChildren(); }, []);
+  useEffect(() => { void loadChildren(); }, [loadChildren]);
 
   useEffect(() => {
     if (!children.length) return;
     const socket = getLocationSocket();
     const watch = () => children.forEach((child) => socket.emit("location:watch", child.id));
-    const onCurrent = (payload: { userId: string; position: LocationSnapshot["current"] }) => {
+    const onCurrent = (payload: { userId: string; online?: boolean; position: LocationSnapshot["current"] }) => {
       setLocations((prev) => ({ ...prev, [payload.userId]: {
-        userId: payload.userId, online: Boolean(payload.position), current: payload.position,
+        userId: payload.userId, online: Boolean(payload.online), current: payload.position ?? prev[payload.userId]?.current ?? null,
         lastLocations: prev[payload.userId]?.lastLocations ?? [],
       }}));
     };
@@ -50,7 +65,7 @@ export default function Home() {
       }}));
     };
     const onOffline = ({ userId }: { userId: string }) => setLocations((prev) => ({
-      ...prev, [userId]: { ...(prev[userId] ?? { userId, current: null, lastLocations: [] }), online: false, current: null },
+      ...prev, [userId]: { ...(prev[userId] ?? { userId, current: null, lastLocations: [] }), online: false },
     }));
     socket.on("connect", watch);
     socket.on("location:current", onCurrent);
@@ -79,8 +94,8 @@ export default function Home() {
       <div className="flex flex-col gap-3">{children.map((child) => {
         const snapshot = locations[child.id]; const current = snapshot?.current;
         return <Link to={`/localizacao/${child.id}`} className="bg-white shadow-sm p-4 rounded-xl group" key={child.id}>
-          <div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="w-12 h-12 rounded-full bg-secondary/15 flex items-center justify-center text-primary font-bold">{child.firstName[0]?.toUpperCase()}</div><div><h4 className="font-semibold">{child.firstName} {child.lastName}</h4><p className="text-xs text-neutral">{snapshot?.online ? "Compartilhando localização" : "Sem localização em tempo real"}</p></div></div><ArrowRight className="group-hover:translate-x-1 transition-transform"/></div>
-          <p className="mt-3 p-3 bg-secondary/5 rounded-lg text-sm flex items-center gap-2"><MapPin size={16} className="text-secondary"/>{current ? (current.address || current.city || `${current.lat.toFixed(5)}, ${current.lng.toFixed(5)}`) : "Aguardando localização do aparelho"}</p>
+          <div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="w-12 h-12 rounded-full bg-secondary/15 flex items-center justify-center text-primary font-bold">{child.firstName[0]?.toUpperCase()}</div><div><h4 className="font-semibold">{child.firstName} {child.lastName}</h4><p className="text-xs text-neutral">{snapshot?.online ? "Compartilhamento ativo" : current ? "Offline · última posição conhecida" : "Aguardando primeira localização"}</p></div></div><ArrowRight className="group-hover:translate-x-1 transition-transform"/></div>
+          <p className="mt-3 p-3 bg-secondary/5 rounded-lg text-sm flex items-center gap-2"><MapPin size={16} className="text-secondary"/>{current ? (current.address || current.city || `${current.lat.toFixed(5)}, ${current.lng.toFixed(5)}`) : "Nenhuma posição recebida até agora"}</p>
         </Link>;
       })}</div>}
   </div>;

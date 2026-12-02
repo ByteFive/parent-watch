@@ -16,7 +16,7 @@ export interface LocationSnapshot {
   lastLocations: LocationPoint[];
 }
 
-export async function getLocation(userId: string) {
+export async function getLocation(userId: string): Promise<LocationSnapshot> {
   const { data } = await api.get<LocationSnapshot>(`/locations/${encodeURIComponent(userId)}`);
   return data;
 }
